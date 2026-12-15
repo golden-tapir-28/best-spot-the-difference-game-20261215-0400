@@ -2,7 +2,7 @@
 // can be unit-tested in Node and driven by the screenshot renderer.
 import {
   LEVELS, MAX_MISTAKES, MISTAKE_TIME_PENALTY,
-  FIND_POINTS, MISTAKE_POINTS, HINT_POINTS, gradeFor,
+  MISTAKE_POINTS, HINT_POINTS, findPoints, gradeFor,
 } from './config.js';
 import { LEVEL_DIFFS } from './scene.js';
 
@@ -13,6 +13,7 @@ export function createGame() {
     found: [],
     mistakes: 0,
     totalMistakes: 0,
+    totalFound: 0,
     hintsLeft: 0,
     hintsUsed: 0,
     score: 0,
@@ -21,16 +22,64 @@ export function createGame() {
     timeUsed: 0,
     totalTimeUsed: 0,
     levelBonus: 0,
+    streak: 0, // consecutive finds without a miss
+    bestStreak: 0,
+    lastPoints: 0,
     loseReason: '',
     message: '',
     messageT: 0,
     hintDiff: -1,
     hintT: 0,
     flash: null, // {panel, x, y, t, kind: 'found'|'miss'}
+    particles: [], // {panel, x, y, vx, vy, t, life, r, c, confetti}
+    rngState: 123456789,
     cursor: { panel: 0, x: 304, y: 196, active: false },
     muted: false,
     pulse: 0,
   };
+}
+
+// Small deterministic LCG for particles, so screenshot states reproduce.
+function rand(state) {
+  state.rngState = (Math.imul(state.rngState, 1103515245) + 12345) >>> 0;
+  return state.rngState / 4294967296;
+}
+
+const SPARK_COLORS = ['#ffe98a', '#ffb03a', '#ff7a9c', '#4ad8c8', '#fff6d8'];
+
+function burst(state, x, y) {
+  for (let panel = 0; panel < 2; panel++) {
+    for (let i = 0; i < 16; i++) {
+      const ang = rand(state) * Math.PI * 2;
+      const speed = 34 + rand(state) * 86;
+      state.particles.push({
+        panel, x, y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed - 46,
+        t: 0, life: 0.65 + rand(state) * 0.5,
+        r: 2 + rand(state) * 2.6,
+        c: SPARK_COLORS[Math.floor(rand(state) * SPARK_COLORS.length)],
+        confetti: false,
+      });
+    }
+  }
+}
+
+function confetti(state) {
+  for (let i = 0; i < 110; i++) {
+    state.particles.push({
+      panel: -1, // frame coordinates
+      x: rand(state) * 1280,
+      y: -20 - rand(state) * 260,
+      vx: (rand(state) - 0.5) * 46,
+      vy: 52 + rand(state) * 78,
+      t: 0, life: 3.4 + rand(state) * 2.2,
+      r: 3 + rand(state) * 3.4,
+      c: SPARK_COLORS[Math.floor(rand(state) * SPARK_COLORS.length)],
+      confetti: true,
+      spin: rand(state) * 6.28,
+    });
+  }
 }
 
 export function diffsOf(state) {
@@ -45,6 +94,13 @@ export function remainingCount(state) {
   return diffsOf(state).length - foundCount(state);
 }
 
+// Finds as a share of all marks made, as a whole percent.
+export function accuracy(state) {
+  const marks = state.totalFound + state.totalMistakes;
+  if (marks === 0) return 100;
+  return Math.round((state.totalFound / marks) * 100);
+}
+
 export function startLevel(state, levelIdx) {
   const level = LEVELS[levelIdx];
   state.level = levelIdx;
@@ -54,6 +110,7 @@ export function startLevel(state, levelIdx) {
   state.timeLeft = level.timeLimit;
   state.timeUsed = 0;
   state.levelBonus = 0;
+  state.streak = 0;
   state.hintDiff = -1;
   state.hintT = 0;
   state.flash = null;
@@ -66,8 +123,11 @@ export function startLevel(state, levelIdx) {
 export function startGame(state) {
   state.score = 0;
   state.totalMistakes = 0;
+  state.totalFound = 0;
   state.hintsUsed = 0;
   state.totalTimeUsed = 0;
+  state.bestStreak = 0;
+  state.particles = [];
   startLevel(state, 0);
 }
 
@@ -89,10 +149,17 @@ export function markAt(state, panel, x, y) {
   if (best >= 0 && state.found[best]) return 'ignored'; // already ringed
   if (best >= 0) {
     state.found[best] = true;
-    state.score += FIND_POINTS;
-    state.message = 'FOUND — ' + diffs[best].label + '  +' + FIND_POINTS;
+    state.totalFound += 1;
+    const points = findPoints(state.streak);
+    state.lastPoints = points;
+    state.score += points;
+    state.streak += 1;
+    if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+    const combo = state.streak >= 2 ? '  COMBO x' + state.streak + '!' : '';
+    state.message = 'FOUND — ' + diffs[best].label + '  +' + points + combo;
     state.messageT = 2.6;
     state.flash = { panel, x: diffs[best].x, y: diffs[best].y, t: 0.9, kind: 'found' };
+    burst(state, diffs[best].x, diffs[best].y);
     if (state.hintDiff === best) {
       state.hintDiff = -1;
       state.hintT = 0;
@@ -102,12 +169,14 @@ export function markAt(state, panel, x, y) {
       state.score += state.levelBonus;
       state.totalTimeUsed += state.timeUsed;
       state.screen = state.level === LEVELS.length - 1 ? 'win' : 'levelDone';
+      confetti(state);
       return state.screen === 'win' ? 'win' : 'levelDone';
     }
     return 'found';
   }
   state.mistakes += 1;
   state.totalMistakes += 1;
+  state.streak = 0;
   state.score = Math.max(0, state.score - MISTAKE_POINTS);
   state.timeLeft = Math.max(0, state.timeLeft - MISTAKE_TIME_PENALTY);
   state.message = 'NOT THERE — ' + MISTAKE_TIME_PENALTY + ' SECONDS GONE';
@@ -157,6 +226,16 @@ export function tick(state, dt) {
   if (state.flash) {
     state.flash.t -= dt;
     if (state.flash.t <= 0) state.flash = null;
+  }
+  if (state.particles.length) {
+    for (const p of state.particles) {
+      p.t += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += (p.confetti ? 26 : 190) * dt;
+      if (p.confetti) p.x += Math.sin(state.pulse * 3 + p.spin) * 22 * dt;
+    }
+    state.particles = state.particles.filter((p) => p.t < p.life && p.y < 520);
   }
   if (state.screen !== 'play') return 'none';
   state.timeLeft -= dt;

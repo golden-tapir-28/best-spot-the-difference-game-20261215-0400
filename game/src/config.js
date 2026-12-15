@@ -1,5 +1,6 @@
 // Twin Night Market — layout constants and level table.
 // The whole frame is 1280x480: a HUD bar on top, two scene panels below.
+// Five levels, dusk to grand festival: 5 / 7 / 9 / 11 / 13 differences.
 export const FRAME_W = 1280;
 export const FRAME_H = 480;
 export const PANEL_W = 608;
@@ -11,8 +12,11 @@ export const OVERLAY_BUTTON = { x: 490, y: 356, w: 300, h: 52 };
 export const MAX_MISTAKES = 8;
 export const MISTAKE_TIME_PENALTY = 5; // seconds off the clock
 export const FIND_POINTS = 100;
+export const COMBO_STEP = 10; // extra points per link in a find streak
+export const COMBO_CAP = 5; // streak links that still pay extra (max +50)
 export const MISTAKE_POINTS = 25;
 export const HINT_POINTS = 40;
+export const TOTAL_DIFFS = 45;
 
 export const LEVELS = [
   {
@@ -29,7 +33,7 @@ export const LEVELS = [
     tag: 'LEVEL 2',
     seed: 2207,
     timeLimit: 150,
-    hints: 2,
+    hints: 3,
     palette: 1,
     blurb: 'Seven quieter changes as the plum dusk deepens.',
   },
@@ -42,17 +46,46 @@ export const LEVELS = [
     palette: 2,
     blurb: 'Nine sly changes at the midnight fair. Good eyes!',
   },
+  {
+    name: 'FIREWORK NIGHT',
+    tag: 'LEVEL 4',
+    seed: 4421,
+    timeLimit: 210,
+    hints: 2,
+    palette: 3,
+    blurb: 'Eleven tricky changes under the fireworks.',
+  },
+  {
+    name: 'GRAND FESTIVAL',
+    tag: 'LEVEL 5',
+    seed: 5531,
+    timeLimit: 240,
+    hints: 2,
+    palette: 4,
+    blurb: 'Thirteen sneaky changes at the grand festival!',
+  },
 ];
 
+// Points for a find given the current streak of consecutive finds
+// (streak 0 = first find after a miss or level start).
+export function findPoints(streak) {
+  return FIND_POINTS + Math.min(streak, COMBO_CAP) * COMBO_STEP;
+}
+
 export function gradeFor(score, mistakes, hintsUsed) {
-  if (score >= 2600 && mistakes <= 3) return 'S';
-  if (score >= 2200) return 'A';
-  if (score >= 1700) return 'B';
-  if (score >= 1200) return 'C';
+  if (score >= 5800 && mistakes <= 5) return 'S';
+  if (score >= 4800) return 'A';
+  if (score >= 3800) return 'B';
+  if (score >= 2600) return 'C';
   return 'D';
 }
 
 export function formatClock(seconds) {
   const s = Math.max(0, Math.ceil(seconds));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+export function formatDuration(seconds) {
+  const s = Math.round(seconds);
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }

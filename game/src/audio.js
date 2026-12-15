@@ -36,13 +36,17 @@ export class SoundBank {
     this.tone(660, 0.07, 'triangle', 0.1);
   }
 
-  find() {
-    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5, 1568];
-    const base = scale[this.findStep % scale.length];
+  // The chime climbs the pentatonic scale with the combo streak, so a long
+  // chain of finds literally sounds higher and higher.
+  find(streak) {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5, 1568, 1760];
+    const step = Math.min(streak || 0, scale.length - 1);
+    const base = scale[step];
     this.findStep += 1;
     this.tone(base, 0.32, 'sine', 0.2);
     this.tone(base * 1.5, 0.26, 'sine', 0.12, 0.06);
     this.tone(base * 2, 0.2, 'triangle', 0.07, 0.12);
+    if ((streak || 0) >= 3) this.tone(base * 2.5, 0.3, 'triangle', 0.09, 0.16);
   }
 
   miss() {

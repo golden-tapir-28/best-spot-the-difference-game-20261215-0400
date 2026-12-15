@@ -17,11 +17,11 @@ state.message = '';
 state.messageT = 0;
 
 function playEvent(event) {
-  if (event === 'found') sound.find();
+  if (event === 'found') sound.find(state.streak);
   else if (event === 'miss') sound.miss();
   else if (event === 'hint') sound.hint();
-  else if (event === 'levelDone') { sound.find(); sound.levelClear(); }
-  else if (event === 'win') { sound.find(); sound.win(); }
+  else if (event === 'levelDone') { sound.find(state.streak); sound.levelClear(); }
+  else if (event === 'win') { sound.find(state.streak); sound.win(); }
   else if (event === 'lose') sound.lose();
   else if (event === 'start' || event === 'resume') sound.click();
 }
@@ -55,6 +55,24 @@ canvas.addEventListener('click', (event) => {
     if (lx >= 0 && lx <= PANEL_W && ly >= 0 && ly <= PANEL_H) {
       state.cursor.active = false;
       playEvent(markAt(state, side, lx, ly));
+      return;
+    }
+  }
+});
+
+// A soft ring follows the mouse over either picture, so players can line
+// up a mark before committing to the click.
+canvas.addEventListener('mousemove', (event) => {
+  if (state.screen !== 'play') return;
+  const pt = framePoint(event);
+  for (let side = 0; side < 2; side++) {
+    const lx = pt.x - PANEL_X[side];
+    const ly = pt.y - PANEL_Y;
+    if (lx >= 0 && lx <= PANEL_W && ly >= 0 && ly <= PANEL_H) {
+      state.cursor.panel = side;
+      state.cursor.x = lx;
+      state.cursor.y = ly;
+      state.cursor.active = true;
       return;
     }
   }

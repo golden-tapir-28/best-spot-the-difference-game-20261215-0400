@@ -1,4 +1,5 @@
-// Twin Night Market — hand-in program (Node 22, standard library only).
+// Twin Night Market v2 — hand-in program (Node 22, standard library only).
+// Five levels, 45 differences, combo streaks, animated festival scene.
 // Copies game/ and screenshots/ from this repository to the output directory
 // (/output in the grader, MAKEFUN_OUTPUT_DIR elsewhere) and writes
 // dossier.json with the vendored make.fun library. The output directory is
@@ -37,5 +38,5 @@ const caps = {
 };
 const dossier = buildDossier(out, caps);
 writeFileSync(join(out, 'dossier.json'), dossier);
-console.log('Twin Night Market handed in: game/, screenshots/, dossier.json (' +
-  dossier.length + ' bytes) -> ' + out);
+console.log('Twin Night Market v2 handed in: game/, screenshots/ (4 renders), ' +
+  'dossier.json (' + dossier.length + ' bytes) -> ' + out);
